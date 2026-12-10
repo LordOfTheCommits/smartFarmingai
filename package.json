@@ -1,0 +1,12 @@
+{
+  "name": "fieldwise-smart-farming",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A focused AI chat assistant for agriculture.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.18"
+  }
+}

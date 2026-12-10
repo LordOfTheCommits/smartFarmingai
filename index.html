@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0d110f">
+    <meta name="description" content="A focused AI workspace for agricultural questions and field knowledge.">
+    <title>Fieldwise — Agriculture AI workspace</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <div class="workspace" id="workspace">
+      <aside class="sidebar" id="sidebar" aria-label="Chat history">
+        <div class="sidebar-brand-row">
+          <a class="brand" id="brand-link" href="./" aria-label="Fieldwise home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none"><path d="M25.8 5.2C15.1 5.3 7 8.5 6.1 16.7c-.5 4.6 2.4 7.5 6.6 7.5 7.3 0 11.6-8.3 13.1-19Z" fill="currentColor"/><path d="M6.5 27c3.2-6.1 7.4-10.1 13.8-13.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </span>
+            <span>fieldwise<span class="brand-period">.</span></span>
+          </a>
+          <button class="icon-button sidebar-close" id="sidebar-close" type="button" aria-label="Close chat history">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+          </button>
+        </div>
+
+        <button class="new-chat-button" id="new-chat" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+          <span>New chat</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+
+        <label class="history-search">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.7" cy="8.7" r="5.7"/><path d="m13 13 4 4"/></svg>
+          <span class="sr-only">Search chats</span>
+          <input id="chat-search" type="search" placeholder="Search conversations..." autocomplete="off">
+          <kbd>/</kbd>
+        </label>
+
+        <div class="history-heading"><span>YOUR CHATS</span><span id="chat-count">0</span></div>
+        <nav class="chat-history" id="chat-history" aria-label="Saved conversations"></nav>
+        <div class="sidebar-bottom">
+          <button class="clear-chats-button" id="clear-chats" type="button">Clear all chats</button>
+          <p>Conversations are saved on this device.</p>
+        </div>
+      </aside>
+
+      <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Close chat history" tabindex="-1" hidden></button>
+
+      <section class="main-pane">
+        <header class="topbar">
+          <div class="topbar-leading">
+            <button class="icon-button sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Toggle chat history">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+            </button>
+            <div class="topbar-title">
+              <strong>Fieldwise</strong>
+              <span><i aria-hidden="true"></i> Agriculture AI workspace</span>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <button class="toolbar-button" id="export-chat" type="button" aria-label="Export current chat" disabled>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0 3-3m-3 3L7 9M4 13v3h12v-3"/></svg>
+              <span>Export</span>
+            </button>
+            <button class="toolbar-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light theme">
+              <svg class="theme-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.3"/><path d="M10 2v1.5m0 13V18m8-8h-1.5m-13 0H2m13.66-5.66-1.06 1.06M5.4 14.6l-1.06 1.06m11.32 0-1.06-1.06M5.4 5.4 4.34 4.34"/></svg>
+              <span>Light mode</span>
+            </button>
+          </div>
+        </header>
+
+        <main class="chat-main" id="chat-main">
+          <div class="chat-inner">
+            <section class="welcome-screen" id="welcome-screen">
+              <div class="welcome-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none"><path d="M38.3 8C22.5 8.2 10.6 12.9 9.2 25c-.7 6.8 3.5 11 9.7 11C29.6 36 36 23.8 38.3 8Z" fill="currentColor"/><path d="M10 40c4.8-9 10.8-14.9 20.2-20.3" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+              </div>
+              <p class="eyebrow">FIELDWISE AGRICULTURE AI</p>
+              <h1>Good growing<br>starts with a question.</h1>
+              <p class="welcome-copy">An informed companion for crop decisions, soil health, plant care, and the work of growing well.</p>
+              <div class="suggestions" id="suggestions" aria-label="Suggested agriculture questions">
+                <button class="suggestion-card" type="button" data-prompt="What should I plant this season in my climate?">
+                  <span class="suggestion-icon">✳</span><span><strong>Plan your season</strong><small>Choose crops for your climate and soil</small></span><span class="suggestion-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button class="suggestion-card" type="button" data-prompt="Why are my tomato leaves yellow?">
+                  <span class="suggestion-icon">❧</span><span><strong>Explore plant health</strong><small>Understand common crop symptoms</small></span><span class="suggestion-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button class="suggestion-card" type="button" data-prompt="How can I build healthier soil?">
+                  <span class="suggestion-icon">◌</span><span><strong>Build better soil</strong><small>Improve soil structure and fertility</small></span><span class="suggestion-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button class="suggestion-card" type="button" data-prompt="How often should I water seedlings?">
+                  <span class="suggestion-icon">⌁</span><span><strong>Water wisely</strong><small>Think through irrigation needs</small></span><span class="suggestion-arrow" aria-hidden="true">↗</span>
+                </button>
+              </div>
+            </section>
+            <section class="chat-messages" id="chat-messages" aria-label="Conversation" aria-live="polite" aria-relevant="additions text" hidden></section>
+          </div>
+          <button class="scroll-bottom-button" id="scroll-bottom" type="button" aria-label="Scroll to latest message" hidden>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg><span>Latest</span>
+          </button>
+          <div class="drop-overlay" id="drop-overlay" hidden>
+            <span class="drop-overlay-card">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4h16v-4"/></svg>
+              Drop files to attach
+            </span>
+          </div>
+        </main>
+
+        <footer class="chat-footer">
+          <form class="composer" id="chat-form">
+            <div class="attachment-previews" id="attachment-previews" aria-label="Attachments to send" hidden></div>
+            <label class="sr-only" for="chat-input">Ask your agriculture question</label>
+            <textarea id="chat-input" rows="1" maxlength="2000" placeholder="Ask a question about agriculture..." autocomplete="off"></textarea>
+            <div class="composer-bottom">
+              <div class="composer-tools">
+                <div class="attachment-picker" id="attachment-picker">
+                  <button class="icon-button attachment-add-button" id="attachment-add" type="button" aria-label="Add attachments" aria-expanded="false" aria-haspopup="menu">
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+                  </button>
+                  <div class="attachment-menu" id="attachment-menu" role="menu" aria-label="Add an attachment" hidden>
+                    <button type="button" role="menuitem" data-picker="photo-picker">
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><circle cx="7" cy="8" r="1.5"/><path d="m4 14 4-4 3 3 2-2 3.5 3.5"/></svg>
+                      <span>Upload photo</span>
+                    </button>
+                    <button type="button" role="menuitem" data-picker="camera-picker">
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h3l1-2h6l1 2h3v10H3z"/><circle cx="10" cy="11" r="3"/></svg>
+                      <span>Take photo</span>
+                    </button>
+                    <button type="button" role="menuitem" data-picker="document-picker">
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h7l4 4v11H5z"/><path d="M12 2.5v4h4M8 11h5m-5 3h5"/></svg>
+                      <span>Upload document</span>
+                    </button>
+                  </div>
+                  <input id="photo-picker" class="file-picker" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+                  <input id="camera-picker" class="file-picker" type="file" accept="image/*" capture="environment">
+                  <input id="document-picker" class="file-picker" type="file" accept=".pdf,.txt,.csv,.md,.json,application/pdf,text/plain,text/csv,application/json" multiple>
+                </div>
+                <button class="icon-button mic-button" id="mic-button" type="button" aria-label="Start voice input" hidden>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5m-3 0h6"/></svg>
+                </button>
+                <span class="recording-label" id="recording-label" hidden>Listening…</span>
+                <span class="character-count" id="character-count" aria-live="polite"></span>
+              </div>
+              <button class="send-button" id="send-button" type="submit" aria-label="Send message" disabled>
+                <svg class="send-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 10 14-7-4.5 14-2.5-5-7-2Z"/><path d="M10 12 17 3"/></svg>
+                <svg class="stop-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="2"/></svg>
+                <span class="send-label">Send</span>
+              </button>
+            </div>
+          </form>
+          <p class="chat-note">Agriculture-focused guidance · Verify important decisions with a local expert.</p>
+        </footer>
+      </section>
+    </div>
+
+    <dialog class="rename-dialog" id="rename-dialog" aria-labelledby="rename-title">
+      <form id="rename-form">
+        <p class="eyebrow">CONVERSATION</p>
+        <h2 id="rename-title">Rename chat</h2>
+        <label for="rename-input">Chat name</label>
+        <input id="rename-input" type="text" maxlength="60" required>
+        <div class="dialog-actions">
+          <button class="secondary-button" id="rename-cancel" type="button">Cancel</button>
+          <button class="primary-button" type="submit">Save name</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="attachment-lightbox" id="attachment-lightbox" aria-label="Attachment preview">
+      <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close attachment preview">×</button>
+      <img id="lightbox-image" alt="Full-size attached image">
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
