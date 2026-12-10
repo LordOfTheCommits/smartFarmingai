@@ -18,7 +18,9 @@
     "Do not claim to control equipment, access live farm data, or perform actions outside this chat.",
   ].join(" ");
 
-  const STORAGE_KEY = "fieldwise.workspace.v1";
+  const SUPABASE_URL = "https://fnfdpxcfxbmjzymcpbhg.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_t5siTOKyO9sV_V_eKdnP-Q_ZRn2DCFD";
+  const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) || null;
   const MAX_PROMPT_LENGTH = 2000;
   const ATTACHMENT_MIME_TYPES = new Set([
     "image/jpeg", "image/png", "image/webp", "application/pdf",
@@ -26,6 +28,18 @@
   ]);
   const $ = (selector, root = document) => root.querySelector(selector);
   const workspace = $("#workspace");
+  const authScreen = $("#auth-screen");
+  const loginForm = $("#login-form");
+  const emailStep = $("#email-step");
+  const otpStep = $("#otp-step");
+  const loginEmail = $("#login-email");
+  const otpCode = $("#otp-code");
+  const loginError = $("#login-error");
+  const loginStatus = $("#login-status");
+  const sendOtpButton = $("#send-otp");
+  const verifyOtpButton = $("#verify-otp");
+  const resendOtpButton = $("#resend-otp");
+  const changeEmailButton = $("#change-email");
   const sidebar = $("#sidebar");
   const sidebarBackdrop = $("#sidebar-backdrop");
   const historyList = $("#chat-history");
@@ -44,15 +58,19 @@
   const sendButton = $("#send-button");
   const exportButton = $("#export-chat");
   const themeButton = $("#theme-toggle");
+  const authThemeButton = $("#auth-theme-toggle");
   const micButton = $("#mic-button");
   const recordingLabel = $("#recording-label");
   const characterCount = $("#character-count");
   const toastElement = $("#toast");
   const renameDialog = $("#rename-dialog");
   const renameInput = $("#rename-input");
+  const loggedUsername = $("#logged-username");
 
   let conversations = [];
   let activeId = null;
+  let activeUser = null;
+  let pendingEmail = "";
   let controller = null;
   let requestState = null;
   let toastTimer = 0;
@@ -62,6 +80,7 @@
   let attachmentProcessing = 0;
   let attachmentEpoch = 0;
   let dragDepth = 0;
+  let syncQueue = Promise.resolve();
 
   function makeId() {
     return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -103,8 +122,47 @@
   }
 
   function persist() {
-    try {
-      const savedConversations = conversations.map((conversation) => ({
+    if (!activeUser) return;
+    const username = activeUser.username;
+    const chats = conversations.map((conversation) => ({
+      ...conversation,
+      messages: conversation.messages.map((message) => ({
+        ...message,
+        attachments: Array.isArray(message.attachments)
+          ? message.attachments.map(attachmentMetadata)
+          : [],
+      })),
+    }));
+    syncQueue = syncQueue.then(async () => {
+      if (!supabaseClient) throw new Error("Supabase could not be loaded. Check your connection and refresh.");
+      const { data, error } = await supabaseClient
+        .from("fieldwise_users")
+        .update({ chats, updated_at: new Date().toISOString() })
+        .eq("username", username)
+        .select("username")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("The Fieldwise account could not be found while syncing chats.");
+    }).catch((error) => {
+      console.error("Could not sync chat history:", error);
+      toast("Chat changes could not be synced. Check your connection and try again.");
+    });
+    renderHistory();
+    exportButton.disabled = !(activeConversation()?.messages.length);
+  }
+
+  function normalizeChats(chats) {
+    if (!Array.isArray(chats)) throw new Error("The saved chat history has an invalid format.");
+    return chats
+      .filter((conversation) =>
+        conversation && typeof conversation.id === "string" &&
+        Array.isArray(conversation.messages) &&
+        conversation.messages.every((message) =>
+          message && ["user", "assistant"].includes(message.role) &&
+          typeof message.content === "string",
+        ),
+      )
+      .map((conversation) => ({
         ...conversation,
         messages: conversation.messages.map((message) => ({
           ...message,
@@ -113,50 +171,223 @@
             : [],
         })),
       }));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        conversations: savedConversations,
-        activeId,
-        theme: document.documentElement.dataset.theme || "dark",
-      }));
-      renderHistory();
-      exportButton.disabled = !(activeConversation()?.messages.length);
+  }
+
+  async function fetchUser(username) {
+    if (!supabaseClient) throw new Error("Supabase could not be loaded. Check your connection and refresh.");
+    const { data, error } = await supabaseClient
+      .from("fieldwise_users")
+      .select("username, chats")
+      .eq("username", username)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  function showLoginError(message) {
+    loginError.textContent = message;
+    loginError.hidden = !message;
+  }
+
+  function showLoginStatus(message) {
+    loginStatus.textContent = message;
+    loginStatus.hidden = !message;
+  }
+
+  function loginErrorMessage(error) {
+    const message = typeof error?.message === "string" ? error.message : "";
+    if (/error sending confirmation email|email.*delivery|smtp/i.test(message)) {
+      return "Supabase could not send the OTP email. Check the Auth email provider, SMTP settings, and email template in your Supabase project.";
+    }
+    if (/rate.?limit|too many|429|security purposes|wait.*(seconds|minutes)/i.test(message) || error?.status === 429) {
+      return "Too many OTP requests. Please wait a few minutes before trying again.";
+    }
+    if (/invalid|expired|token|otp/i.test(message)) {
+      return "That code is invalid or expired. Check it and try again.";
+    }
+    return message || "Could not reach Supabase. Check your connection and try again.";
+  }
+
+  function clearLoginMessages() {
+    showLoginError("");
+    showLoginStatus("");
+  }
+
+  function resetLoginForm() {
+    pendingEmail = "";
+    loginForm.reset();
+    otpStep.hidden = true;
+    emailStep.hidden = false;
+    clearLoginMessages();
+  }
+
+  async function sendOtp(isResend = false) {
+    clearLoginMessages();
+    const email = loginEmail.value.trim().toLowerCase();
+    loginEmail.value = email;
+    if (!email || loginEmail.validity.typeMismatch) {
+      showLoginError("Enter a valid email address.");
+      loginEmail.focus();
+      return;
+    }
+
+    const button = isResend ? resendOtpButton : sendOtpButton;
+    pendingEmail = email;
+    button.disabled = true;
+    button.textContent = isResend ? "Sending…" : "Sending OTP…";
+    sendOtpButton.disabled = true;
+    resendOtpButton.disabled = true;
+    changeEmailButton.disabled = true;
+    try {
+      if (!supabaseClient) throw new Error("Supabase could not be loaded. Check your connection and refresh.");
+      const { error } = await supabaseClient.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: true },
+      });
+      if (error) throw error;
+      emailStep.hidden = true;
+      otpStep.hidden = false;
+      showLoginStatus(`OTP sent to ${email}. Check your email.`);
+      otpCode.focus();
     } catch (error) {
-      console.error("Could not save chat history:", error);
-      toast("Could not save chat history on this device.");
+      console.error("Could not send OTP:", error);
+      showLoginError(loginErrorMessage(error));
+    } finally {
+      button.disabled = false;
+      button.textContent = isResend ? "Resend OTP" : "Send OTP";
+      sendOtpButton.disabled = false;
+      resendOtpButton.disabled = false;
+      changeEmailButton.disabled = false;
     }
   }
 
-  function loadSavedState() {
+  async function ensureAccountAndLoadChats(user) {
+    const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
+    if (!email) throw new Error("The authenticated account did not provide an email address.");
+    let record = await fetchUser(email);
+    if (!record) {
+      if (!supabaseClient) throw new Error("Supabase could not be loaded. Check your connection and refresh.");
+      const { data, error } = await supabaseClient
+        .from("fieldwise_users")
+        .insert({ username: email, password_hash: "email_otp", chats: [] })
+        .select("username, chats")
+        .single();
+      if (error) throw error;
+      record = data;
+    }
+    showWorkspace(email, record.chats);
+  }
+
+  function showWorkspace(username, chats) {
+    conversations = normalizeChats(chats);
+    activeId = null;
+    activeUser = { username };
+    loggedUsername.textContent = username;
+    authScreen.hidden = true;
+    workspace.hidden = false;
+    renderHistory();
+    renderConversation();
+  }
+
+  async function verifyOtp() {
+    clearLoginMessages();
+    const token = otpCode.value.trim();
+    if (!/^\d{6}$/.test(token)) {
+      showLoginError("Enter the 6-digit code from your email.");
+      otpCode.focus();
+      return;
+    }
+
+    verifyOtpButton.disabled = true;
+    resendOtpButton.disabled = true;
+    changeEmailButton.disabled = true;
+    verifyOtpButton.textContent = "Verifying…";
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return;
-      const state = JSON.parse(saved);
-      if (state && Array.isArray(state.conversations)) {
-        conversations = state.conversations.filter((conversation) =>
-          conversation && typeof conversation.id === "string" &&
-          Array.isArray(conversation.messages) &&
-          conversation.messages.every((message) =>
-            message && ["user", "assistant"].includes(message.role) &&
-            typeof message.content === "string",
-          ),
-        ).map((conversation) => ({
-          ...conversation,
-          messages: conversation.messages.map((message) => ({
-            ...message,
-            attachments: Array.isArray(message.attachments)
-              ? message.attachments.map(attachmentMetadata)
-              : [],
-          })),
-        }));
-      }
-      if (state && typeof state.activeId === "string") activeId = state.activeId;
-      if (state && ["dark", "light"].includes(state.theme)) {
-        document.documentElement.dataset.theme = state.theme;
+      if (!supabaseClient) throw new Error("Supabase could not be loaded. Check your connection and refresh.");
+      const { data, error } = await supabaseClient.auth.verifyOtp({
+        email: pendingEmail,
+        token,
+        type: "email",
+      });
+      if (error) throw error;
+      const user = data.user || data.session?.user;
+      if (!user) throw new Error("Supabase did not return an authenticated user.");
+      await ensureAccountAndLoadChats(user);
+      resetLoginForm();
+    } catch (error) {
+      console.error("Could not verify OTP:", error);
+      showLoginError(loginErrorMessage(error));
+    } finally {
+      verifyOtpButton.disabled = false;
+      verifyOtpButton.textContent = "Verify & Continue";
+      resendOtpButton.disabled = false;
+      changeEmailButton.disabled = false;
+    }
+  }
+
+  async function initializeAuthentication() {
+    document.documentElement.dataset.theme = window.matchMedia("(prefers-color-scheme: light)").matches
+      ? "light"
+      : "dark";
+    $('meta[name="theme-color"]').content = document.documentElement.dataset.theme === "light" ? "#f3f5f0" : "#0d110f";
+    updateThemeButton();
+    try {
+      if (!supabaseClient) throw new Error("Supabase could not be loaded. Check your connection and refresh.");
+      const { data, error } = await supabaseClient.auth.getSession();
+      if (error) throw error;
+      if (data.session?.user) {
+        await ensureAccountAndLoadChats(data.session.user);
+        updateComposerState();
+        return;
       }
     } catch (error) {
-      console.error("Could not load saved chat history:", error);
-      toast("Saved chat history could not be loaded.");
+      console.error("Could not restore the Supabase session:", error);
+      showLoginError(loginErrorMessage(error));
     }
+    activeUser = null;
+    activeId = null;
+    conversations = [];
+    authScreen.hidden = false;
+    workspace.hidden = true;
+    renderHistory();
+    renderConversation();
+    updateComposerState();
+  }
+
+  async function logout() {
+    const logoutButton = $("#logout");
+    logoutButton.disabled = true;
+    try {
+      if (!supabaseClient) throw new Error("Supabase could not be loaded.");
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) throw error;
+    } catch (error) {
+      console.error("Could not sign out:", error);
+      toast("Could not sign out. Check your connection and try again.");
+      return;
+    } finally {
+      logoutButton.disabled = false;
+    }
+    if (requestState) stopGeneration();
+    activeUser = null;
+    activeId = null;
+    conversations = [];
+    attachmentEpoch += 1;
+    pendingAttachments = [];
+    input.value = "";
+    renderAttachmentPreviews();
+    closeAttachmentMenu();
+    renderConversation();
+    loggedUsername.textContent = "";
+    workspace.hidden = true;
+    authScreen.hidden = false;
+    document.documentElement.dataset.theme = window.matchMedia("(prefers-color-scheme: light)").matches
+      ? "light"
+      : "dark";
+    $('meta[name="theme-color"]').content = document.documentElement.dataset.theme === "light" ? "#f3f5f0" : "#0d110f";
+    updateThemeButton();
+    resetLoginForm();
+    loginEmail.focus({ preventScroll: true });
   }
 
   function getOrCreateConversation() {
@@ -210,11 +441,6 @@
       if (opening) searchInput.focus({ preventScroll: true });
     } else {
       workspace.classList.toggle("sidebar-collapsed");
-      try {
-        localStorage.setItem("fieldwise.sidebar-collapsed", String(workspace.classList.contains("sidebar-collapsed")));
-      } catch (error) {
-        console.error("Could not save sidebar preference:", error);
-      }
     }
   }
 
@@ -1170,24 +1396,19 @@
     const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = theme;
     $('meta[name="theme-color"]').content = theme === "dark" ? "#0d110f" : "#f3f5f0";
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      saved.theme = theme;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-    } catch (error) {
-      console.error("Could not save theme preference:", error);
-    }
     updateThemeButton();
   }
 
   function updateThemeButton() {
     const isDark = document.documentElement.dataset.theme !== "light";
-    themeButton.setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} theme`);
-    themeButton.querySelector("span").textContent = isDark ? "Light mode" : "Dark mode";
-    const icon = $(".theme-icon", themeButton);
-    icon.innerHTML = isDark
-      ? '<circle cx="10" cy="10" r="3.3"/><path d="M10 2v1.5m0 13V18m8-8h-1.5m-13 0H2m13.66-5.66-1.06 1.06M5.4 14.6l-1.06 1.06m11.32 0-1.06-1.06M5.4 5.4 4.34 4.34"/>'
-      : '<path d="M16.5 13.2A7 7 0 0 1 6.8 3.5 7.2 7.2 0 1 0 16.5 13.2Z"/>';
+    for (const button of [themeButton, authThemeButton]) {
+      button.setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} theme`);
+      button.querySelector("span").textContent = isDark ? "Light mode" : "Dark mode";
+      const icon = $(".theme-icon", button);
+      icon.innerHTML = isDark
+        ? '<circle cx="10" cy="10" r="3.3"/><path d="M10 2v1.5m0 13V18m8-8h-1.5m-13 0H2m13.66-5.66-1.06 1.06M5.4 14.6l-1.06 1.06m11.32 0-1.06-1.06M5.4 5.4 4.34 4.34"/>'
+        : '<path d="M16.5 13.2A7 7 0 0 1 6.8 3.5 7.2 7.2 0 1 0 16.5 13.2Z"/>';
+    }
   }
 
   function exportConversation() {
@@ -1465,6 +1686,26 @@
   lightbox.addEventListener("close", () => { lightboxImage.removeAttribute("src"); });
 
   $("#new-chat").addEventListener("click", newChat);
+  loginForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (otpStep.hidden) sendOtp();
+    else verifyOtp();
+  });
+  loginEmail.addEventListener("input", clearLoginMessages);
+  otpCode.addEventListener("input", () => {
+    otpCode.value = otpCode.value.replace(/\D/g, "").slice(0, 6);
+    clearLoginMessages();
+  });
+  resendOtpButton.addEventListener("click", () => sendOtp(true));
+  changeEmailButton.addEventListener("click", () => {
+    pendingEmail = "";
+    otpCode.value = "";
+    otpStep.hidden = true;
+    emailStep.hidden = false;
+    clearLoginMessages();
+    loginEmail.focus();
+  });
+  $("#logout").addEventListener("click", logout);
   $("#brand-link").addEventListener("click", (event) => {
     event.preventDefault();
     newChat();
@@ -1502,6 +1743,7 @@
   });
   $("#rename-cancel").addEventListener("click", () => renameDialog.close());
   themeButton.addEventListener("click", toggleTheme);
+  authThemeButton.addEventListener("click", toggleTheme);
   exportButton.addEventListener("click", exportConversation);
   micButton.addEventListener("click", startVoiceInput);
   $("#scroll-bottom").addEventListener("click", scrollToLatest);
@@ -1541,20 +1783,5 @@
 
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   micButton.hidden = !SpeechRecognition;
-  loadSavedState();
-  activeId = null;
-  $('meta[name="theme-color"]').content = document.documentElement.dataset.theme === "light" ? "#f3f5f0" : "#0d110f";
-  updateThemeButton();
-  renderHistory();
-  renderConversation();
-  persist();
-  updateComposerState();
-  try {
-    if (localStorage.getItem("fieldwise.sidebar-collapsed") === "true" &&
-      !window.matchMedia("(max-width: 820px)").matches) {
-      workspace.classList.add("sidebar-collapsed");
-    }
-  } catch (error) {
-    console.error("Could not load sidebar preference:", error);
-  }
+  initializeAuthentication();
 })();

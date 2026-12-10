@@ -14,3 +14,9 @@ The chat uses the Gemini `generateContent` API with `gemini-3.5-flash-lite` by d
 If an API key has been shared in chat, source code, or a screenshot, revoke it and create a replacement before using the app.
 
 The HTML loads its CSS and JavaScript with relative paths. GitHub Pages can host the static interface, but it cannot run this Node `/api/chat` endpoint. The app expects the API on the same origin, so deploy the app and server together or provide a same-origin reverse proxy to a separately hosted server. Never put the Gemini key in browser code.
+
+## Accounts and chat sync
+
+Fieldwise uses Supabase Auth for passwordless email OTP login. The lowercased authenticated email is stored as the `username` in `fieldwise_users`, with `password_hash` set to `email_otp`; chat history is loaded from Supabase on each session and synced when it changes. Supabase Auth manages the persisted session, and the login theme follows the device's light/dark preference by default.
+
+The browser uses the Supabase publishable key, so configure Row Level Security to restrict each user's row to their authenticated email.
