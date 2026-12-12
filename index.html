@@ -3,9 +3,12 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0d110f">
+    <meta name="theme-color" content="#090d0c">
     <meta name="description" content="A focused AI workspace for agricultural questions and field knowledge.">
     <title>Fieldwise — Agriculture AI workspace</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,wght@600&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./styles.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./app.js" defer></script>
@@ -37,7 +40,7 @@
           </div>
           <div id="otp-step" hidden>
             <label for="otp-code">6-digit OTP</label>
-            <input id="otp-code" name="otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="Enter your 6-digit code">
+            <input id="otp-code" name="otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="Enter 6-digit code">
             <button class="auth-submit" id="verify-otp" type="submit">Verify &amp; Continue</button>
             <div class="auth-options">
               <button id="change-email" type="button">Change email</button>
@@ -82,7 +85,7 @@
         <nav class="chat-history" id="chat-history" aria-label="Saved conversations"></nav>
         <div class="sidebar-bottom">
           <button class="clear-chats-button" id="clear-chats" type="button">Clear all chats</button>
-          <p><strong>Feildwise</strong></p>
+          <p><strong>Fieldwise</strong></p>
         </div>
       </aside>
 
@@ -109,8 +112,17 @@
               <span>Light mode</span>
             </button>
             <div class="account-controls">
-              <span class="logged-username" id="logged-username"></span>
-              <button class="logout-button" id="logout" type="button">Log out</button>
+              <span class="logged-username" id="logged-username" aria-hidden="true"></span>
+              <button class="profile-avatar" id="profile-avatar" type="button" aria-label="User profile" title="User profile" hidden>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="10" cy="7" r="3.1"/>
+                  <path d="M4.7 16c.7-3.1 2.5-4.7 5.3-4.7s4.6 1.6 5.3 4.7"/>
+                </svg>
+              </button>
+              <button class="logout-button" id="logout" type="button">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3H4v14h4M12 6l4 4-4 4M16 10H8"/></svg>
+                <span>Log out</span>
+              </button>
             </div>
           </div>
         </header>
@@ -122,8 +134,8 @@
                 <svg viewBox="0 0 48 48" fill="none"><path d="M38.3 8C22.5 8.2 10.6 12.9 9.2 25c-.7 6.8 3.5 11 9.7 11C29.6 36 36 23.8 38.3 8Z" fill="currentColor"/><path d="M10 40c4.8-9 10.8-14.9 20.2-20.3" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
               </div>
               <p class="eyebrow">FIELDWISE AGRICULTURE AI</p>
-              <h1>Good growing<br>starts with a question.</h1>
-              <p class="welcome-copy">An informed companion for crop decisions, soil health, plant care, and the work of growing well.</p>
+              <h1>How can <span class="hero-fieldwise">Fieldwise</span><br>help your farm today?</h1>
+              <p class="welcome-copy">Get clear guidance for crop decisions, soil health, plant care, and the work of growing well.</p>
               <div class="suggestions" id="suggestions" aria-label="Suggested agriculture questions">
                 <button class="suggestion-card" type="button" data-prompt="What should I plant this season in my climate?">
                   <span class="suggestion-icon">✳</span><span><strong>Plan your season</strong><small>Choose crops for your climate and soil</small></span><span class="suggestion-arrow" aria-hidden="true">↗</span>
@@ -194,7 +206,7 @@
               </button>
             </div>
           </form>
-          <p class="chat-note">© Feildwise. All Rights Reserved.</p>
+          <p class="chat-note">© Fieldwise. All Rights Reserved.</p>
         </footer>
       </section>
     </div>
